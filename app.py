@@ -4,7 +4,7 @@ import prompts
 from PIL import Image
 import test_text as t
 
-st.title('台本作成テスト(geminiAPI)')
+st.title('台本作成テスト(gpt5.4 mini)')
 
 # st.image("images/slide1.png")
 
