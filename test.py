@@ -3,7 +3,7 @@ from openai import OpenAI
 from PIL import Image
 import os
 import time
-import prompts
+import services.prompts as prompts
 import base64
 from io import BytesIO
 

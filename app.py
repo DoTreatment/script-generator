@@ -1,121 +1,98 @@
+import hashlib
 
 import streamlit as st
-import test
-from PIL import Image
-from io import BytesIO
-import fitz  # PyMuPDF
 
-st.title('講義台本作成システム')
+import ui_parts as components
+print(components.__file__)
+import state
+from services import generators
+from services.pdf_loader import pdf_to_images
+from steps import STEP_BY_KEY, STEPS
 
-# ① PDFアップロード
-pdf_file = st.file_uploader(
-    '講義スライド（PDF）をアップロード',
-    type=['pdf']
-)
+st.set_page_config(page_title="講義台本作成システム", layout="wide")
 
-if 'slide_results' not in st.session_state:
-    st.session_state.slide_results = {}
 
-if 'file_signature' not in st.session_state:
-    st.session_state.file_signature = None
+@st.cache_data(show_spinner="PDFを読み込んでいます...")
+def load_slides(pdf_bytes: bytes):
+    return pdf_to_images(pdf_bytes)
 
-if pdf_file is not None:
 
-    # PDFを読み込む
-    pdf_bytes = pdf_file.getvalue()
-    pdf = fitz.open(stream=pdf_bytes, filetype='pdf')
+def run_job(slides):
+    """ボタンで予約された処理を実行（エディタ描画の前に呼ぶ）"""
+    job = st.session_state.pop("job", None)
+    if job is None:
+        return
 
-    # PDFの各ページを画像に変換
-    images = []
+    slide, step_key = job["slide"], job["step"]
+    step = STEP_BY_KEY[step_key]
+    img = slides[slide][0]
 
-    for page in pdf:
-        pix = page.get_pixmap(matrix=fitz.Matrix(2, 2))
-        img = Image.open(BytesIO(pix.tobytes('png'))).convert('RGB')
-        images.append(img)
+    try:
+        if job["type"] == "generate":
+            missing = [
+                STEP_BY_KEY[r].label
+                for r in step.requires
+                if not state.get_text(slide, r)
+            ]
+            if missing:
+                st.warning(f"先に {'、'.join(missing)} を作成してください。")
+                return
+            texts = {s.key: state.get_text(slide, s.key) for s in STEPS}
+            with st.spinner("生成しています..."):
+                new_text = generators.generate(step_key, img, texts)
 
-    st.success(f'{len(images)}枚のスライドを読み込みました')
+        else:  # revise
+            current = state.get_text(slide, step_key)
+            instruction = st.session_state.get(
+                state.revise_key(slide, step_key), ""
+            ).strip()
+            if not current:
+                st.warning("修正する台本がありません。先に生成してください。")
+                return
+            if not instruction:
+                st.warning("修正指示を入力してください。")
+                return
+            with st.spinner("修正しています..."):
+                new_text = generators.revise(img, current, instruction)
+            st.session_state[state.revise_key(slide, step_key)] = ""
 
-    # PDFが変更されたら結果を初期化
-    signature = (pdf_file.name, len(pdf_bytes), hash(pdf_bytes))
+        state.set_text(slide, step_key, new_text)
 
-    if signature != st.session_state.file_signature:
-        st.session_state.slide_results = {}
-        st.session_state.file_signature = signature
+    except Exception as e:
+        st.error(f"エラーが発生しました: {e}")
 
-    # ② スライド選択
-    selected_index = st.selectbox(
-        '編集するスライドを選択',
-        range(len(images)),
-        format_func=lambda i: f'スライド{i + 1}'
-    )
 
-    img = images[selected_index]
+# ---------------- メイン ----------------
+state.init()
+st.title("講義台本作成システム")
 
-    st.image(
-        img,
-        caption=f'スライド{selected_index + 1}',
-        use_container_width=True
-    )
+pdf_file = st.file_uploader("講義スライド（PDF）をアップロード", type=["pdf"])
+if pdf_file is None:
+    st.info("講義スライドのPDFをアップロードしてください。")
+    st.stop()
 
-    # ③ 生成結果の管理
-    slide_key = selected_index
+pdf_bytes = pdf_file.getvalue()
+signature = (pdf_file.name, hashlib.md5(pdf_bytes).hexdigest())
+if signature != st.session_state["signature"]:
+    state.reset(signature)
 
-    if slide_key not in st.session_state.slide_results:
-        st.session_state.slide_results[slide_key] = {
-            'script1': '',
-            'supplement1': '',
-            'script2': ''
-        }
+slides = load_slides(pdf_bytes)
+thumbs = [t for _, t in slides]
+selected = st.session_state["selected"]
 
-    result = st.session_state.slide_results[slide_key]
+left, right = st.columns([1, 6])
 
+with left:
+    components.slide_list(thumbs)
+
+with right:
+    components.slide_viewer(slides[selected][0], selected)
     st.divider()
 
-    # ④ 1人用講義台本
-    st.subheader('① 1人用講義台本')
+    step_key = components.step_selector()
+    components.generate_button(selected, step_key)
 
-    if st.button('1人用台本をつくる'):
-        with st.spinner('台本を生成しています...'):
-            result['script1'] = test.making_script(img)
+    run_job(slides)  # エディタより前に実行する
 
-    if result['script1']:
-        st.write(result['script1'])
-
-    st.divider()
-
-    # ⑤ 補足質問
-    st.subheader('② 補足質問・発言候補')
-
-    if st.button('補足文・質問文をつくる'):
-        if not result['script1']:
-            st.warning('先に1人用台本を生成してください。')
-        else:
-            with st.spinner('補足質問を生成しています...'):
-                result['supplement1'] = test.making_supplement(
-                    img, result['script1']
-                )
-
-    if result['supplement1']:
-        st.write(result['supplement1'])
-
-    st.divider()
-
-    # ⑥ 対話形式台本
-    st.subheader('③ 対話形式台本')
-
-    if st.button('対話形式台本をつくる'):
-        if not result['script1'] or not result['supplement1']:
-            st.warning('先に①と②を生成してください。')
-        else:
-            with st.spinner('対話形式台本を生成しています...'):
-                result['script2'] = test.making_script2(
-                    img,
-                    result['script1'],
-                    result['supplement1']
-                )
-
-    if result['script2']:
-        st.write(result['script2'])
-
-else:
-    st.info('講義スライドのPDFをアップロードしてください。')
+    components.script_editor(selected, step_key)
+    components.revision_box(selected, step_key)
