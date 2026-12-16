@@ -3,10 +3,9 @@ import hashlib
 import streamlit as st
 
 import ui_parts as components
-print(components.__file__)
-import state
+import state as state
 from services import generators
-from services.pdf_loader import pdf_to_images
+from services.pdf_loader import pdf_to_slides
 from steps import STEP_BY_KEY, STEPS
 
 st.set_page_config(page_title="講義台本作成システム", layout="wide")
@@ -14,7 +13,7 @@ st.set_page_config(page_title="講義台本作成システム", layout="wide")
 
 @st.cache_data(show_spinner="PDFを読み込んでいます...")
 def load_slides(pdf_bytes: bytes):
-    return pdf_to_images(pdf_bytes)
+    return pdf_to_slides(pdf_bytes)
 
 
 def run_job(slides):
@@ -25,7 +24,7 @@ def run_job(slides):
 
     slide, step_key = job["slide"], job["step"]
     step = STEP_BY_KEY[step_key]
-    img = slides[slide][0]
+    img = slides[slide].full
 
     try:
         if job["type"] == "generate":
@@ -40,8 +39,10 @@ def run_job(slides):
             texts = {s.key: state.get_text(slide, s.key) for s in STEPS}
             with st.spinner("生成しています..."):
                 new_text = generators.generate(step_key, img, texts)
+            state.clear_proposal(slide, step_key)
+            state.set_text(slide, step_key, new_text)
 
-        else:  # revise
+        else:  # revise：台本は変えず、修正案だけ保存する
             current = state.get_text(slide, step_key)
             instruction = st.session_state.get(
                 state.revise_key(slide, step_key), ""
@@ -52,11 +53,11 @@ def run_job(slides):
             if not instruction:
                 st.warning("修正指示を入力してください。")
                 return
-            with st.spinner("修正しています..."):
-                new_text = generators.revise(img, current, instruction)
+            state.save_text(slide, step_key, current)  # 編集中の内容を確定
+            with st.spinner("修正案をつくっています..."):
+                proposal = generators.revise(img, current, instruction)
+            state.set_proposal(slide, step_key, proposal, instruction)
             st.session_state[state.revise_key(slide, step_key)] = ""
-
-        state.set_text(slide, step_key, new_text)
 
     except Exception as e:
         st.error(f"エラーが発生しました: {e}")
@@ -64,7 +65,8 @@ def run_job(slides):
 
 # ---------------- メイン ----------------
 state.init()
-st.title("講義台本作成システム")
+components.inject_css()
+components.header()
 
 pdf_file = st.file_uploader("講義スライド（PDF）をアップロード", type=["pdf"])
 if pdf_file is None:
@@ -77,22 +79,26 @@ if signature != st.session_state["signature"]:
     state.reset(signature)
 
 slides = load_slides(pdf_bytes)
-thumbs = [t for _, t in slides]
 selected = st.session_state["selected"]
 
-left, right = st.columns([1, 6])
+left, right = st.columns([1.4, 3.4], gap="large")
 
 with left:
-    components.slide_list(thumbs)
+    components.slide_list(slides)
 
 with right:
-    components.slide_viewer(slides[selected][0], selected)
-    st.divider()
+    run_job(slides)  # 画面を描く前に実行する
 
-    step_key = components.step_selector()
-    components.generate_button(selected, step_key)
+    step_key = state.get_step(selected)
+    reviewing = state.get_proposal(selected, step_key) is not None
 
-    run_job(slides)  # エディタより前に実行する
+    components.stepper(selected)
+    components.step_header(selected, step_key, show_generate=not reviewing)
 
-    components.script_editor(selected, step_key)
-    components.revision_box(selected, step_key)
+    if reviewing:
+        components.compare_view(selected, step_key)
+        components.review_actions(selected, step_key)
+    else:
+        components.script_editor(selected, step_key)
+        components.revision_box(selected, step_key)
+        components.edit_actions(selected, step_key)
