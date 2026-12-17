@@ -6,7 +6,8 @@ CSS = """
 .stApp, .stApp p, .stApp label, .stApp button, .stApp textarea, .stApp input {
   font-family: 'Noto Sans JP', 'Hiragino Sans', 'Yu Gothic', sans-serif;
 }
-.block-container { max-width: 100%; padding: 2rem 2.5rem 2rem; }
+.block-container,
+[data-testid="stMainBlockContainer"] { max-width: 100%; padding: 2rem 2.5rem 2rem; }
 
 /* ---- ヘッダー ---- */
 .eyebrow { font-size: 13px; font-weight: 700; color: #d0145a; }
@@ -30,6 +31,16 @@ CSS = """
 .cap { font-size: 13px; color: #6b6f7a; }
 .card.sel .cap { margin-top: 8px; font-weight: 700; color: #d0145a; }
 
+/* ---- つながったスライド ---- */
+[data-testid="stVerticalBlockBorderWrapper"]:has([class*="st-key-grp_box_"]),
+[class*="st-key-grp_box_"] { border-color: #f3c6d6 !important; background: #fdf2f6; border-radius: 10px; }
+.grp-label { font-size: 12px; font-weight: 700; color: #d0145a; margin: 0 0 6px; }
+.grp-label span { font-weight: 400; color: #6b6f7a; margin-left: 6px; }
+.group-banner { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 18px;
+                background: #fdf2f6; border: 1px solid #f3c6d6; border-radius: 10px; margin-bottom: 12px; }
+.group-banner .n { font-size: 14px; font-weight: 700; color: #d0145a; }
+.group-banner .d { font-size: 13px; color: #4a4d57; }
+
 /* ---- ステップバー ---- */
 .stepper { display: flex; align-items: center; gap: 16px; padding: 14px 22px; background: #f7f7f8;
            border: 1px solid #e4e4e7; border-radius: 12px; margin-bottom: 14px; }
@@ -50,7 +61,8 @@ CSS = """
 .step-title { font-size: 20px; font-weight: 700; color: #26272b; padding-top: 6px; }
 
 /* ---- 編集エリア ---- */
-.stTextArea textarea { font-size: 16px; line-height: 2; color: #3a3c44; }
+.stTextArea textarea { font-size: 14px; line-height: 1.6; color: #3a3c44; }
+[class*="st-key-editor_"] textarea { font-size: 16px; line-height: 2; }
 .stButton button { border-radius: 8px; font-weight: 700; }
 
 /* ---- 比較画面 ---- */
@@ -76,4 +88,34 @@ CSS = """
 .old { color: #6b6f7a; background: #efeff1; text-decoration: line-through; border-radius: 3px; padding: 1px 3px; }
 .new { color: #26272b; background: #fbe0ec; border-bottom: 2px solid #d0145a; padding: 1px 3px; }
 .hint { font-size: 13px; color: #6b6f7a; padding-top: 10px; }
+
+/* ---- ②：カード ---- */
+.topic-h { font-size: 14px; font-weight: 700; color: #26272b; margin: 10px 0 4px; }
+.topic-h span { font-size: 12px; font-weight: 400; color: #6b6f7a; margin-left: 10px; }
+.sum b { font-size: 15px; color: #26272b; margin-right: 14px; }
+.sum span { font-size: 13px; color: #6b6f7a; }
+
+/* ---- ③：チャット表示 ---- */
+.chat { display: flex; flex-direction: column; gap: 14px; padding: 6px 8px; }
+.chat .msg { max-width: 72%; display: flex; flex-direction: column; gap: 4px; }
+.chat .msg.t { align-self: flex-start; }
+.chat .msg.l { align-self: flex-end; align-items: flex-end; }
+.chat .who { font-size: 12px; font-weight: 700; }
+.chat .msg.t .who { color: #8f0e40; }
+.chat .msg.l .who { color: #4a4d57; }
+.chat .bub { padding: 10px 16px; font-size: 15px; line-height: 1.8; color: #26272b; }
+.chat .msg.t .bub { background: #fdeaf2; border-radius: 4px 16px 16px 16px; }
+.chat .msg.l .bub { background: #eceef1; border-radius: 16px 4px 16px 16px; }
+.chat .sep { align-self: center; font-size: 12px; font-weight: 700; color: #6b6f7a; padding: 4px 14px;
+             background: #f7f7f8; border: 1px solid #e4e4e7; border-radius: 12px; }
+.chat .note { align-self: center; font-size: 13px; color: #6b6f7a; }
+.colhead { font-size: 12px; font-weight: 700; color: #6b6f7a; }
+.colhead.t { color: #8f0e40; }
+/* ---- このステップでやること ---- */
+.guide { padding: 14px 18px; background: #fdf2f6; border: 1px solid #f3cfde; border-radius: 12px; }
+.guide .t { display: block; font-size: 13px; font-weight: 700; color: #d0145a; margin-bottom: 4px; }
+.guide .b { font-size: 15px; line-height: 1.8; color: #26272b; }
+.guide .b strong { font-weight: 700; }
+.form-title { font-size: 16px; font-weight: 700; color: #26272b; }
+.form-title span { font-size: 12px; font-weight: 400; color: #6b6f7a; margin-left: 10px; }
 """

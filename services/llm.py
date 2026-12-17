@@ -25,18 +25,39 @@ def image_to_data_url(img: Image.Image) -> str:
     return f"data:image/png;base64,{b64}"
 
 
-def ask(img: Image.Image, prompt: str) -> str:
-    """スライド画像 + プロンプトを送って、テキストを返す"""
+def ask(img, prompt: str, schema: dict | None = None) -> str:
+    """スライド画像 + プロンプトを送って、テキストを返す
+
+    img は画像1枚、または画像のリスト（先頭が主役のスライド）。
+
+    schema を渡すと、そのJSON形式で返させる（返り値はJSON文字列）。
+    """
+    imgs = list(img) if isinstance(img, (list, tuple)) else [img]
+    kwargs = {}
+    if schema is not None:
+        kwargs["text"] = {
+            "format": {
+                "type": "json_schema",
+                "name": "result",
+                "strict": True,
+                "schema": schema,
+            }
+        }
+
     response = _get_client().responses.create(
         model=MODEL,
         input=[
             {
                 "role": "user",
                 "content": [
-                    {"type": "input_image", "image_url": image_to_data_url(img)},
+                    *[
+                        {"type": "input_image", "image_url": image_to_data_url(im)}
+                        for im in imgs
+                    ],
                     {"type": "input_text", "text": prompt},
                 ],
             }
         ],
+        **kwargs,
     )
     return response.output_text
