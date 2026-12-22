@@ -80,30 +80,122 @@ def copy_button(text: str, label: str = "コピー"):
 
 
 # ---------------- 左：スライド一覧 ----------------
+def _slide_card(slides, i: int):
+    selected = st.session_state["selected"]
+    s = slides[i]
+    cap = html.escape(state.status(i))
+    if i == selected:
+        st.markdown(
+            f'<div class="card sel"><div class="thumb"><img src="{s.mid_url}">'
+            f'<span class="badge">{i + 1}</span></div><div class="cap">{cap}</div></div>',
+            unsafe_allow_html=True,
+        )
+    else:
+        st.markdown(
+            f'<div class="card small"><div class="thumb"><img src="{s.thumb_url}">'
+            f'<span class="badge">{i + 1}</span></div><div class="cap">{cap}</div></div>',
+            unsafe_allow_html=True,
+        )
+        st.button(
+            "このスライドを編集",
+            key=f"slide_btn_{i}",
+            on_click=state.select,
+            args=(i,),
+            use_container_width=True,
+        )
+
+
+def group_settings(n: int):
+    """つながったスライド（同じトピックを数枚で説明）の範囲を指定する"""
+    ss = st.session_state
+    groups = state.get_groups()
+    with st.expander("つながったスライドの設定", expanded=bool(groups)):
+        st.caption("1つのトピックを数枚で説明しているときに、その範囲を指定します。")
+        for gi in range(len(groups)):
+            ss.setdefault(f"grp_s_{gi}", groups[gi][0] + 1)
+            ss.setdefault(f"grp_e_{gi}", groups[gi][1] + 1)
+            c0, c1, c2, c3 = st.columns([2.2, 1.6, 1.6, 1], vertical_alignment="center")
+            c0.markdown(f"**{state.group_name(gi)}**")
+            for col, key in ((c1, f"grp_s_{gi}"), (c2, f"grp_e_{gi}")):
+                col.number_input(
+                    "枚目",
+                    min_value=1,
+                    max_value=n,
+                    step=1,
+                    key=key,
+                    label_visibility="collapsed",
+                    on_change=state.sync_group,
+                    args=(gi,),
+                )
+            c3.button(
+                "×",
+                key=f"grp_del_{gi}",
+                help="この範囲を削除",
+                on_click=state.remove_group,
+                args=(gi,),
+            )
+        if groups:
+            st.caption("左が開始、右が終了のスライド番号です。")
+        if state.groups_overlap():
+            st.warning("範囲が重なっています。")
+        st.button(
+            "＋ 範囲を追加",
+            key="grp_add",
+            use_container_width=True,
+            on_click=state.add_group,
+        )
+
+
 def slide_list(slides):
     st.markdown('<div class="side-label">スライド一覧</div>', unsafe_allow_html=True)
-    selected = st.session_state["selected"]
-    for i, s in enumerate(slides):
-        cap = html.escape(state.status(i))
-        if i == selected:
+    group_settings(len(slides))
+    i = 0
+    while i < len(slides):
+        gi = state.group_index(i)
+        if gi is None:
+            _slide_card(slides, i)
+            i += 1
+            continue
+        s, e = state.get_groups()[gi]
+        e = min(e, len(slides) - 1)
+        try:
+            box = st.container(border=True, key=f"grp_box_{gi}_{i}")
+        except TypeError:  # 古いStreamlit：keyなし
+            box = st.container(border=True)
+        with box:
             st.markdown(
-                f'<div class="card sel"><div class="thumb"><img src="{s.mid_url}">'
-                f'<span class="badge">{i + 1}</span></div><div class="cap">{cap}</div></div>',
+                f'<div class="grp-label">{state.group_name(gi)}'
+                f"<span>{s + 1}〜{e + 1}枚目</span></div>",
                 unsafe_allow_html=True,
             )
-        else:
-            st.markdown(
-                f'<div class="card small"><div class="thumb"><img src="{s.thumb_url}">'
-                f'<span class="badge">{i + 1}</span></div><div class="cap">{cap}</div></div>',
-                unsafe_allow_html=True,
-            )
-            st.button(
-                "このスライドを編集",
-                key=f"slide_btn_{i}",
-                on_click=state.select,
-                args=(i,),
-                use_container_width=True,
-            )
+            for j in range(i, e + 1):
+                _slide_card(slides, j)
+        i = e + 1
+
+
+def _nums(idx: list) -> str:
+    return "・".join(str(i + 1) for i in idx) + "枚目"
+
+
+def group_banner(slide: int):
+    """①：同じまとまりの中で、何を参考にして作るかを1行で見せる"""
+    gi = state.group_index(slide)
+    if gi is None:
+        return
+    s, e = state.get_groups()[gi]
+    prev_idx, next_idx = state.context_slides(slide)
+    parts = []
+    if prev_idx:
+        parts.append(f"前の台本（{_nums(prev_idx)}）")
+    if next_idx:
+        parts.append(f"後ろの画像（{_nums(next_idx)}）")
+    detail = "と、".join(parts) + "を参考にして作ります" if parts else ""
+    title = f"{state.group_name(gi)}（{s + 1}〜{e + 1}枚目）の{slide - s + 1}枚目"
+    st.markdown(
+        f'<div class="group-banner"><span class="n">{html.escape(title)}</span>'
+        f'<span class="d">{html.escape(detail)}</span></div>',
+        unsafe_allow_html=True,
+    )
 
 
 # ---------------- 右：ステップバー・見出し ----------------

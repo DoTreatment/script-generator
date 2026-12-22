@@ -26,6 +26,8 @@ def init():
     ss.setdefault("guide_closed", set())  # 案内を閉じたstep key
     ss.setdefault("premises", {})        # {slide: [訂正した前提, ...]}
     ss.setdefault("premise_open", set())  # 「前提を直す」パネルを開いているスライド
+    ss.setdefault("groups", [])       # [[開始, 終了], ...] つながったスライド（0始まり・両端を含む）
+    ss.setdefault("ctx_snap", {})     # {slide: ①を作ったときの「前の台本」}
     ss.setdefault("steps", {})        # {slide: 現在のstep_key}
     ss.setdefault("signature", None)
     ss.setdefault("selected", 0)
@@ -42,12 +44,14 @@ def reset(signature):
     ss["premise_open"] = set()
     ss["conditions"] = {}
     ss["use_shared_cond"] = True
+    ss["groups"] = []
+    ss["ctx_snap"] = {}
     ss["steps"] = {}
     ss["selected"] = 0
     ss["signature"] = signature
     ss.pop("job", None)
     for k in list(ss.keys()):
-        if k.startswith(("editor_", "revise_", "pair_", "cond_")):
+        if k.startswith(("editor_", "revise_", "pair_", "cond_", "grp_")):
             del ss[k]
 
 
@@ -332,6 +336,91 @@ def start_script(slide: int, step_key: str, use_conditions: bool):
     queue_job({"type": "generate", "slide": slide, "step": step_key})
 
 
+# ---------- つながったスライド（まとまり） ----------
+def get_groups() -> list:
+    return st.session_state["groups"]
+
+
+def group_index(slide: int):
+    """このスライドが入っているまとまりの番号（なければ None）"""
+    for gi, (s, e) in enumerate(get_groups()):
+        if s <= slide <= e:
+            return gi
+    return None
+
+
+def group_name(gi: int) -> str:
+    return "まとまり" + chr(ord("A") + gi % 26)
+
+
+def context_slides(slide: int):
+    """(同じまとまりの前のスライド, 後ろのスライド) の番号リスト"""
+    gi = group_index(slide)
+    if gi is None:
+        return [], []
+    s, e = get_groups()[gi]
+    return list(range(s, slide)), list(range(slide + 1, e + 1))
+
+
+def _prev_fingerprint(slide: int) -> str:
+    prev, _ = context_slides(slide)
+    return "\x00".join(get_text(i, "script1") for i in prev)
+
+
+def remember_context(slide: int):
+    """①を作ったときの「前の台本」を覚えておく（あとで変わったか調べる）"""
+    st.session_state["ctx_snap"][slide] = _prev_fingerprint(slide)
+
+
+def is_stale(slide: int) -> bool:
+    snap = st.session_state["ctx_snap"].get(slide)
+    return (
+        snap is not None
+        and bool(get_text(slide, "script1"))
+        and snap != _prev_fingerprint(slide)
+    )
+
+
+def groups_overlap() -> bool:
+    gs = sorted(get_groups())
+    return any(gs[i][1] >= gs[i + 1][0] for i in range(len(gs) - 1))
+
+
+def _init_group_keys():
+    ss = st.session_state
+    for k in [k for k in ss if k.startswith("grp_s_") or k.startswith("grp_e_")]:
+        del ss[k]
+    for i, (s, e) in enumerate(get_groups()):
+        ss[f"grp_s_{i}"] = s + 1
+        ss[f"grp_e_{i}"] = e + 1
+
+
+def add_group():
+    n = st.session_state.get("n_slides", 1)
+    groups = get_groups()
+    start = min(groups[-1][1] + 1 if groups else 0, n - 1)
+    groups.append([start, min(start + 1, n - 1)])
+    _init_group_keys()
+
+
+def remove_group(gi: int):
+    groups = get_groups()
+    if 0 <= gi < len(groups):
+        del groups[gi]
+    _init_group_keys()
+
+
+def sync_group(gi: int):
+    """範囲の入力が変わったとき（on_change用）"""
+    ss = st.session_state
+    s = int(ss[f"grp_s_{gi}"]) - 1
+    e = int(ss[f"grp_e_{gi}"]) - 1
+    if e < s:
+        e = s
+    get_groups()[gi] = [s, e]
+    ss[f"grp_e_{gi}"] = e + 1
+
+
 # ---------- 案内（このステップでやること） ----------
 def toggle_guide(step_key: str):
     closed = st.session_state["guide_closed"]
@@ -376,15 +465,18 @@ def select(slide: int):
 
 
 def status(slide: int) -> str:
+    stale = "｜前の台本が変わりました" if is_stale(slide) else ""
     if slide == st.session_state["selected"]:
         step = STEP_BY_KEY[get_step(slide)]
-        return f"編集中｜ステップ{step.mark}"
+        return f"編集中｜ステップ{step.mark}{stale}"
     done = sum(1 for s in STEPS if get_text(slide, s.key))
     if done == len(STEPS):
-        return "作成済み"
-    if done:
-        return f"途中（{done}/{len(STEPS)}）"
-    return "未作成"
+        label = "作成済み"
+    elif done:
+        label = f"途中（{done}/{len(STEPS)}）"
+    else:
+        label = "未作成"
+    return label + stale
 
 
 # ---------- ジョブ ----------

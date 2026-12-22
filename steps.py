@@ -6,7 +6,7 @@ from dataclasses import dataclass
 class Step:
     key: str
     mark: str   # ①
-    name: str   # 講義台本
+    name: str   # 単独講義台本
     button: str  # 生成ボタンの文言
     requires: tuple = ()  # 先に必要なステップのkey
     kind: str = "text"    # "text"=文章 / "pairs"=質問と補足の組（カード）
@@ -22,7 +22,7 @@ class Step:
 
 STEPS = [
     Step(
-        "script1", "①", "講義台本", "1人用台本をつくる",
+        "script1", "①", "単独講義台本", "1人用台本をつくる",
         setup=True,
         guide=(
             "スライドの内容から、先生が1人で話す講義台本をつくります。"
